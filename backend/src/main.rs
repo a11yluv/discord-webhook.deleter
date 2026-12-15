@@ -1,5 +1,5 @@
 use axum::{
-    extract::State,
+    extract::{DefaultBodyLimit, State},
     http::{
         header::{self, HeaderName, HeaderValue},
         HeaderMap, Method, StatusCode,
@@ -12,18 +12,18 @@ use reqwest::{redirect::Policy, Client};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::{
-    collections::HashSet,
     env,
     net::SocketAddr,
     sync::Arc,
+    time::Duration,
 };
 use subtle::ConstantTimeEq;
 use tower_http::cors::{AllowOrigin, CorsLayer};
 use url::Url;
 
 const DISCORD_API: &str = "https://discord.com/api/v10";
-const MAX_BATCH_SIZE: usize = 10;
 const MAX_MESSAGE_LENGTH: usize = 1500;
+const MAX_WEBHOOK_URL_LENGTH: usize = 600;
 
 #[derive(Clone)]
 struct AppState {
@@ -34,12 +34,12 @@ struct AppState {
 
 #[derive(Deserialize)]
 struct InspectRequest {
-    webhook_urls: Vec<String>,
+    webhook_url: String,
 }
 
 #[derive(Deserialize)]
 struct PurgeRequest {
-    webhook_urls: Vec<String>,
+    webhook_url: String,
     announce_message: Option<String>,
     dry_run: bool,
     confirmed: bool,
@@ -114,21 +114,16 @@ fn require_access_key(headers: &HeaderMap, state: &AppState) -> Result<(), (Stat
     }
 }
 
-fn validate_batch(urls: &[String]) -> Result<(), (StatusCode, String)> {
-    if urls.is_empty() {
-        return Err((StatusCode::BAD_REQUEST, "Add at least one webhook URL.".to_string()));
-    }
-    if urls.len() > MAX_BATCH_SIZE {
-        return Err((
-            StatusCode::BAD_REQUEST,
-            format!("A cleanup batch can contain up to {MAX_BATCH_SIZE} links."),
-        ));
-    }
-    Ok(())
-}
-
 fn parse_webhook_url(raw: &str) -> Result<Url, String> {
-    let parsed = Url::parse(raw.trim()).map_err(|_| "That is not a valid URL.".to_string())?;
+    let raw = raw.trim();
+    if raw.is_empty() {
+        return Err("Paste one Discord webhook URL.".to_string());
+    }
+    if raw.len() > MAX_WEBHOOK_URL_LENGTH {
+        return Err("The webhook URL is too long.".to_string());
+    }
+
+    let parsed = Url::parse(raw).map_err(|_| "That is not a valid URL.".to_string())?;
 
     if parsed.scheme() != "https"
         || parsed.host_str() != Some("discord.com")
@@ -157,6 +152,10 @@ fn parse_webhook_url(raw: &str) -> Result<Url, String> {
     }
 
     Ok(parsed)
+}
+
+fn validate_webhook_url(raw: &str) -> Result<Url, (StatusCode, String)> {
+    parse_webhook_url(raw).map_err(|message| (StatusCode::BAD_REQUEST, message))
 }
 
 async fn fetch_webhook(http: &Client, url: &Url) -> Result<DiscordWebhook, String> {
@@ -190,35 +189,21 @@ async fn inspect(
     Json(payload): Json<InspectRequest>,
 ) -> Result<Json<Value>, (StatusCode, String)> {
     require_access_key(&headers, &state)?;
-    validate_batch(&payload.webhook_urls)?;
+    let url = validate_webhook_url(&payload.webhook_url)?;
 
-    let mut items = Vec::with_capacity(payload.webhook_urls.len());
-
-    for raw in &payload.webhook_urls {
-        let parsed = match parse_webhook_url(raw) {
-            Ok(url) => url,
-            Err(reason) => {
-                items.push(WebhookResult::failure("invalid", reason));
-                continue;
-            }
-        };
-
-        match fetch_webhook(&state.http, &parsed).await {
-            Ok(webhook) if webhook.webhook_type == Some(1) => {
-                items.push(WebhookResult::from_webhook(&webhook, "ready", None));
-            }
-            Ok(webhook) => {
-                items.push(WebhookResult::from_webhook(
-                    &webhook,
-                    "unsupported_type",
-                    Some("Only incoming webhooks can be reviewed by this tool.".to_string()),
-                ));
-            }
-            Err(reason) => items.push(WebhookResult::failure("unavailable", reason)),
+    let item = match fetch_webhook(&state.http, &url).await {
+        Ok(webhook) if webhook.webhook_type == Some(1) => {
+            WebhookResult::from_webhook(&webhook, "ready", None)
         }
-    }
+        Ok(webhook) => WebhookResult::from_webhook(
+            &webhook,
+            "unsupported_type",
+            Some("Only incoming webhooks can be inspected by fwhooks.".to_string()),
+        ),
+        Err(reason) => WebhookResult::failure("unavailable", reason),
+    };
 
-    Ok(Json(json!({ "items": items })))
+    Ok(Json(json!({ "item": item })))
 }
 
 async fn send_bot_notice(
@@ -237,13 +222,13 @@ async fn send_bot_notice(
         }))
         .send()
         .await
-        .map_err(|_| "The bot could not reach Discord to post the notice.".to_string())?;
+        .map_err(|_| "The bot could not reach Discord to post the message.".to_string())?;
 
     if response.status().is_success() {
         Ok(())
     } else {
         Err(format!(
-            "The bot could not post the notice (HTTP {}).",
+            "The bot could not post the message (HTTP {}).",
             response.status().as_u16()
         ))
     }
@@ -255,7 +240,7 @@ async fn purge(
     Json(payload): Json<PurgeRequest>,
 ) -> Result<Json<Value>, (StatusCode, String)> {
     require_access_key(&headers, &state)?;
-    validate_batch(&payload.webhook_urls)?;
+    let url = validate_webhook_url(&payload.webhook_url)?;
 
     let message = payload
         .announce_message
@@ -267,13 +252,13 @@ async fn purge(
         if text.chars().count() > MAX_MESSAGE_LENGTH {
             return Err((
                 StatusCode::BAD_REQUEST,
-                format!("The notice must be {MAX_MESSAGE_LENGTH} characters or fewer."),
+                format!("The message must be {MAX_MESSAGE_LENGTH} characters or fewer."),
             ));
         }
         if !payload.dry_run && state.bot_token.is_none() {
             return Err((
                 StatusCode::SERVICE_UNAVAILABLE,
-                "Set DISCORD_BOT_TOKEN on the Rust service to post notices as the bot.".to_string(),
+                "Set DISCORD_BOT_TOKEN on the Rust service before enabling the message.".to_string(),
             ));
         }
     }
@@ -281,111 +266,91 @@ async fn purge(
     if !payload.dry_run && !payload.confirmed {
         return Err((
             StatusCode::BAD_REQUEST,
-            "Confirm the cleanup before requesting removal.".to_string(),
+            "Confirm the deletion before requesting removal.".to_string(),
         ));
     }
 
-    let mut items = Vec::with_capacity(payload.webhook_urls.len());
-    let mut announced_channels = HashSet::<String>::new();
-    let mut processed_ids = HashSet::<String>::new();
+    let webhook = match fetch_webhook(&state.http, &url).await {
+        Ok(webhook) => webhook,
+        Err(reason) => {
+            return Ok(Json(json!({
+                "item": WebhookResult::failure("unavailable", reason)
+            })));
+        }
+    };
 
-    for raw in &payload.webhook_urls {
-        let parsed = match parse_webhook_url(raw) {
-            Ok(url) => url,
-            Err(reason) => {
-                items.push(WebhookResult::failure("invalid", reason));
-                continue;
-            }
-        };
-
-        let webhook = match fetch_webhook(&state.http, &parsed).await {
-            Ok(webhook) => webhook,
-            Err(reason) => {
-                items.push(WebhookResult::failure("unavailable", reason));
-                continue;
-            }
-        };
-
-        if webhook.webhook_type != Some(1) {
-            items.push(WebhookResult::from_webhook(
+    if webhook.webhook_type != Some(1) {
+        return Ok(Json(json!({
+            "item": WebhookResult::from_webhook(
                 &webhook,
                 "unsupported_type",
-                Some("Only incoming webhooks can be removed by this tool.".to_string()),
-            ));
-            continue;
-        }
+                Some("Only incoming webhooks can be removed by fwhooks.".to_string())
+            )
+        })));
+    }
 
-        if !processed_ids.insert(webhook.id.clone()) {
-            items.push(WebhookResult::from_webhook(
-                &webhook,
-                "duplicate",
-                Some("This webhook was already included in the batch.".to_string()),
-            ));
-            continue;
-        }
-
-        if payload.dry_run {
-            items.push(WebhookResult::from_webhook(
+    if payload.dry_run {
+        return Ok(Json(json!({
+            "item": WebhookResult::from_webhook(
                 &webhook,
                 "would_delete",
-                Some("Preview only. No message was sent and no change was made.".to_string()),
-            ));
-            continue;
-        }
+                Some("Preview only. No message was sent and nothing was deleted.".to_string())
+            )
+        })));
+    }
 
-        if let Some(text) = message {
-            let channel_id = match webhook.channel_id.as_deref() {
-                Some(channel_id) => channel_id,
-                None => {
-                    items.push(WebhookResult::from_webhook(
+    if let Some(text) = message {
+        let channel_id = match webhook.channel_id.as_deref() {
+            Some(channel_id) => channel_id,
+            None => {
+                return Ok(Json(json!({
+                    "item": WebhookResult::from_webhook(
                         &webhook,
                         "announcement_failed",
-                        Some("Discord did not return a channel for this webhook, so it was left untouched.".to_string()),
-                    ));
-                    continue;
-                }
-            };
-
-            if announced_channels.insert(channel_id.to_string()) {
-                let token = state.bot_token.as_deref().expect("checked above");
-                if let Err(reason) = send_bot_notice(&state.http, token, channel_id, text).await {
-                    items.push(WebhookResult::from_webhook(
-                        &webhook,
-                        "announcement_failed",
-                        Some(format!("{reason} The webhook was left untouched.")),
-                    ));
-                    continue;
-                }
+                        Some("Discord did not return a channel. The webhook was left untouched.".to_string())
+                    )
+                })));
             }
-        }
+        };
 
-        let response = state
-            .http
-            .delete(parsed)
-            .send()
-            .await
-            .map_err(|_| {
-                (
-                    StatusCode::BAD_GATEWAY,
-                    "Discord could not be reached during removal.".to_string(),
+        let token = state.bot_token.as_deref().expect("checked above");
+        if let Err(reason) = send_bot_notice(&state.http, token, channel_id, text).await {
+            return Ok(Json(json!({
+                "item": WebhookResult::from_webhook(
+                    &webhook,
+                    "announcement_failed",
+                    Some(format!("{reason} The webhook was left untouched."))
                 )
-            })?;
-
-        if response.status().is_success() {
-            items.push(WebhookResult::from_webhook(&webhook, "deleted", None));
-        } else {
-            items.push(WebhookResult::from_webhook(
-                &webhook,
-                "delete_failed",
-                Some(format!(
-                    "Discord returned HTTP {} during removal.",
-                    response.status().as_u16()
-                )),
-            ));
+            })));
         }
     }
 
-    Ok(Json(json!({ "items": items })))
+    let response = state
+        .http
+        .delete(url)
+        .send()
+        .await
+        .map_err(|_| {
+            (
+                StatusCode::BAD_GATEWAY,
+                "Discord could not be reached during deletion.".to_string(),
+            )
+        })?;
+
+    let item = if response.status().is_success() {
+        WebhookResult::from_webhook(&webhook, "deleted", None)
+    } else {
+        WebhookResult::from_webhook(
+            &webhook,
+            "delete_failed",
+            Some(format!(
+                "Discord returned HTTP {} during deletion.",
+                response.status().as_u16()
+            )),
+        )
+    };
+
+    Ok(Json(json!({ "item": item })))
 }
 
 #[tokio::main]
@@ -409,8 +374,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         ]);
 
     let http = Client::builder()
-        .user_agent("fwhooks-api/0.1")
+        .user_agent("fwhooks-api/0.2")
         .redirect(Policy::none())
+        .timeout(Duration::from_secs(12))
         .build()?;
 
     let state = Arc::new(AppState {
@@ -427,6 +393,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .route("/health", get(health))
         .route("/api/webhooks/inspect", post(inspect))
         .route("/api/webhooks/purge", post(purge))
+        .layer(DefaultBodyLimit::max(16 * 1024))
         .layer(cors)
         .with_state(state);
 
@@ -448,26 +415,42 @@ mod tests {
     use super::parse_webhook_url;
 
     #[test]
-    fn accepts_a_discord_incoming_webhook_url() {
-        let parsed = parse_webhook_url(
-            "https://discord.com/api/webhooks/123456789012345678/aSecretToken",
-        );
-        assert!(parsed.is_ok());
+    fn accepts_one_discord_incoming_webhook_url() {
+        assert!(parse_webhook_url(
+            "https://discord.com/api/webhooks/123456789012345678/aSecretToken"
+        ).is_ok());
     }
 
     #[test]
     fn rejects_other_hosts() {
-        let parsed = parse_webhook_url(
-            "https://example.com/api/webhooks/123456789012345678/aSecretToken",
-        );
-        assert!(parsed.is_err());
+        assert!(parse_webhook_url(
+            "https://example.com/api/webhooks/123456789012345678/aSecretToken"
+        ).is_err());
     }
 
     #[test]
     fn rejects_extra_path_segments() {
-        let parsed = parse_webhook_url(
-            "https://discord.com/api/webhooks/123456789012345678/aSecretToken/extra",
-        );
-        assert!(parsed.is_err());
+        assert!(parse_webhook_url(
+            "https://discord.com/api/webhooks/123456789012345678/aSecretToken/extra"
+        ).is_err());
+    }
+
+    #[test]
+    fn rejects_multiple_webhook_urls_in_one_field() {
+        assert!(parse_webhook_url(
+            "https://discord.com/api/webhooks/123456789012345678/aSecretToken\nhttps://discord.com/api/webhooks/123456789012345679/anotherToken"
+        ).is_err());
+    }
+
+    #[test]
+    fn rejects_an_empty_url() {
+        assert!(parse_webhook_url("").is_err());
+    }
+
+    #[test]
+    fn rejects_non_https_urls() {
+        assert!(parse_webhook_url(
+            "http://discord.com/api/webhooks/123456789012345678/aSecretToken"
+        ).is_err());
     }
 }
