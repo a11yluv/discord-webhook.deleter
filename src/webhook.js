@@ -49,7 +49,7 @@ export function normalizeWebhookUrl(value) {
   return (
     parsed.origin +
     "/api/" +
-    apiVersion +
+    (apiVersion ? apiVersion + "/" : "") +
     "webhooks/" +
     webhookId +
     "/" +
