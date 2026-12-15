@@ -1,111 +1,142 @@
 # fwhooks
 
-A small, responsive workspace for reviewing and removing Discord incoming webhooks.
+fwhooks inspects and removes one Discord incoming webhook at a time.
 
-The first release works with webhook URLs that an authorised user explicitly provides. It does not scan every webhook in a server.
+Paste a single webhook URL, inspect its details, and choose whether to preview or remove it. When enabled, the bot posts a message in the webhook's channel before the webhook is deleted.
 
-## What is included
+The interface uses GitHub Primer CSS and Primer design tokens. It supports light, dark, dark-dimmed and system appearance modes.
 
-- A mobile-first static interface for GitHub Pages.
-- Link inspection against Discord's webhook endpoint.
-- Preview-only mode, enabled by default.
-- An explicit confirmation before live removal.
-- An optional notice posted once per channel by your Discord bot before removal.
-- A Rust API service that keeps the bot token off the public website.
-- An API access key, strict webhook URL validation, batch limits, and mention suppression.
+## What it does
 
-Only incoming webhooks (Discord webhook type 1) are supported. Application and channel-follower webhooks are left untouched.
+- Inspects one Discord incoming webhook URL.
+- Previews the deletion without changing anything.
+- Deletes one incoming webhook after a separate confirmation.
+- Optionally posts a configurable message as your Discord bot before deletion.
+- Keeps the Discord bot token in the Rust service environment, not in the website.
+- Accepts one webhook URL per request. The API contract is a single `webhook_url` string; it does not accept a collection of links.
 
-## Hosting model
+It does not crawl servers, scan every channel, or select multiple webhooks.
 
-GitHub Pages serves only the static interface. It cannot run the Rust API or safely store a Discord bot token. The API in backend/ must run as a separate HTTPS service, for example on a container host.
+## Project layout
 
-The interface never asks for your Discord bot token. The browser stores the API URL in local storage and the fwhooks access key in session storage for the current tab. Webhook URLs are sent to the configured API only when you choose Inspect or Preview/Remove.
+- `index.html`: the page structure and Primer-based controls.
+- `assets/styles.css`: responsive layout adjustments using Primer tokens.
+- `assets/app.js`: one-webhook-at-a-time interaction and theme selection.
+- `backend/`: Rust HTTP API that talks to Discord.
+- `.github/workflows/pages.yml`: GitHub Pages deployment.
+- `.github/workflows/rust.yml`: Rust compile and test checks.
+
+## Interface and Primer
+
+The page loads the official `@primer/css` stylesheet and `@primer/primitives` token stylesheets from jsDelivr. It uses Primer's component classes, including Header, UnderlineNav, Box, form controls, buttons, labels and its functional color tokens.
+
+Appearance choices are System, Light, Dark and Dark dimmed. The selected appearance is saved in the browser.
+
+## Hosting
+
+GitHub Pages serves the static frontend. It cannot run a persistent Rust process or protect a Discord bot token. The Rust API must be deployed separately to an HTTPS-capable container host.
+
+The interface connects to that API using the service URL and `FWHOOKS_ACCESS_KEY`. The service URL is saved in local storage; the access key is held in session storage for the current tab.
 
 ## Publish the website
 
 1. Open this repository's Settings.
-2. Open Pages under "Code and automation".
-3. Under "Build and deployment", set Source to "GitHub Actions".
+2. Open Pages.
+3. Set the source to **GitHub Actions**.
 4. Save the setting.
 
-The workflow in .github/workflows/pages.yml deploys the site after pushes to main. GitHub's Pages setting must be switched to GitHub Actions once before the workflow can publish.
+The workflow in `.github/workflows/pages.yml` deploys the static site on pushes to `main`.
 
-The expected project site URL is:
+Expected URL:
 
 https://a11yluv.github.io/discord-webhook.deleter/
 
 ## Run the Rust API
 
-You need a Discord bot application for the optional bot-authored notice. Add the bot to the server(s) where it will post notices, and grant only the permissions it needs to view the target channel and send messages. The bot token belongs in the API host's secret/environment settings.
+The optional announcement feature uses a Discord bot. Add the bot to the server and give it permission to view the webhook's channel and send messages. Its token must be stored as a secret in the API host.
 
-The actual webhook removal uses the exact token URL you supplied. Possession of that URL grants control over that individual incoming webhook. Keep webhook links private.
+The webhook URL itself includes the token that authorises inspection and deletion of that individual webhook. Do not share it or commit it.
 
-### Required service setting
+### Environment variables
 
-Set a long, random FWHOOKS_ACCESS_KEY in the API host. This protects the API from unauthorised use. Do not run the service publicly without it.
+Required:
 
-### Optional service settings
+- `FWHOOKS_ACCESS_KEY`: a long random secret used to protect the API.
 
-- DISCORD_BOT_TOKEN: required when "Post a note before removal" is enabled for a live cleanup.
-- FRONTEND_ORIGINS: comma-separated allowed browser origins. The default includes the GitHub Pages origin and two local development origins.
-- PORT: listening port. Most container hosts provide this automatically.
+Optional:
 
-Copy backend/.env.example as a local reference, then provide real values through your host's secret manager. Do not commit a real .env file.
+- `DISCORD_BOT_TOKEN`: required for live deletion when the announcement option is enabled.
+- `FRONTEND_ORIGINS`: comma-separated browser origins allowed to call the API. The default includes the GitHub Pages origin and local development origins.
+- `PORT`: service port; container hosts commonly supply this.
 
-### Build with Docker
+Copy `backend/.env.example` for local development. Do not commit a real `.env` file.
 
-From the backend/ directory:
+### Docker
 
-docker build -t fwhooks-api .
+From the repository root:
 
-Run locally:
+```sh
+docker build -t fwhooks-api ./backend
+docker run --rm -p 8080:8080 --env-file backend/.env fwhooks-api
+```
 
-docker run --rm -p 8080:8080 --env-file .env fwhooks-api
+The health endpoint is `GET /health`.
 
-The health endpoint is GET /health.
+## Connect the website
 
-## Connect the page
+1. Open fwhooks.
+2. Open **Service settings**.
+3. Enter the HTTPS URL of the Rust API.
+4. Enter the `FWHOOKS_ACCESS_KEY`.
+5. Test the connection and save.
+6. Paste one webhook URL and select **Inspect webhook**.
 
-1. Open the fwhooks site.
-2. Select the settings button in the top-right corner.
-3. Enter the Rust API's HTTPS URL.
-4. Enter the FWHOOKS_ACCESS_KEY value.
-5. Test the connection, then save.
-6. Paste up to 10 incoming webhook URLs, one per line, and select Inspect links.
+## API
 
-The access key is held in the current browser tab's session storage. Close the tab to clear it. The API URL is stored in local storage.
+All protected requests require the `X-FWHOOKS-KEY` header.
 
-## Cleanup behaviour
+### Inspect one webhook
 
-- Preview mode is on by default. It fetches each webhook's details and reports what would be removed without sending a notice or deleting anything.
-- Live removal requires a browser confirmation and an API request with confirmed=true.
-- If the bot notice is enabled, the Rust API posts the configured text as the bot, with mentions disabled. The webhook is left untouched if that notice cannot be posted.
-- The notice is sent once per channel in a batch.
-- Duplicate webhook IDs are processed only once.
-- The API accepts a maximum of 10 links per request.
-- The tool reports individual failures rather than hiding them.
+`POST /api/webhooks/inspect`
 
-## API endpoints
+```json
+{
+  "webhook_url": "https://discord.com/api/webhooks/WEBHOOK_ID/WEBHOOK_TOKEN"
+}
+```
 
-- GET /health
-- POST /api/webhooks/inspect
-- POST /api/webhooks/purge
+The API returns a single `item` object.
 
-Protected requests must include the X-FWHOOKS-KEY header. Request and response formats are used by assets/app.js.
+### Preview or delete one webhook
 
-## Security notes
+`POST /api/webhooks/purge`
 
-A Discord webhook URL contains a secret token. Treat it like a password. Use HTTPS for the Rust API, keep the API access key private, and never put the Discord bot token in GitHub Pages files, JavaScript, or a public repository.
+```json
+{
+  "webhook_url": "https://discord.com/api/webhooks/WEBHOOK_ID/WEBHOOK_TOKEN",
+  "announce_message": "Webhook removal notice",
+  "dry_run": true,
+  "confirmed": false
+}
+```
 
-The first release deliberately avoids server-wide discovery and unattended bulk cleanup. It only acts on the exact incoming webhook URLs provided by the operator, and only after an inspection and a separate live-removal confirmation.
+Preview mode is enabled in the browser by default. For live deletion, the browser asks for confirmation and sends `dry_run: false` and `confirmed: true`.
+
+If an announcement message is supplied for a live deletion, the API posts it as the bot first. If the bot cannot post the message, the webhook is left untouched. Mentions are disabled in the message request.
+
+The API rejects malformed URLs, non-Discord hosts, non-HTTPS URLs, non-incoming webhook types and multi-line input. It limits request bodies and does not follow redirects when contacting Discord.
 
 ## Development
 
-The website is plain HTML, CSS, and JavaScript. Serve the repository root with any static file server.
+Serve the repository root using any static file server. The Rust API can be run from `backend/` with `cargo run` after setting its environment variables.
 
-The API is Rust (Axum + reqwest). From backend/ run cargo run after setting the environment variables described above.
+Run backend tests with:
+
+```sh
+cd backend
+cargo test
+```
 
 ## License
 
-See LICENSE.
+See [LICENSE](LICENSE).
