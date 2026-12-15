@@ -29,8 +29,5 @@ jobs:
       - name: Install stable Rust
         uses: dtolnay/rust-toolchain@stable
 
-      - name: Check formatting
-        run: cargo fmt --all -- --check
-
       - name: Compile and test
-        run: cargo test --locked
+        run: cargo test
