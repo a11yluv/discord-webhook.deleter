@@ -8,6 +8,7 @@ import {
   TextInput
 } from "@primer/react";
 import "@primer/primitives/dist/css/functional/themes/dark-dimmed.css";
+import "@fontsource-variable/inter";
 import "./app.css";
 import { getDeleteError, normalizeWebhookUrl } from "./webhook.js";
 
