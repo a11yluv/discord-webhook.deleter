@@ -5,32 +5,28 @@
   const state = {
     apiUrl: localStorage.getItem("fwhooks.apiUrl") || "",
     apiKey: sessionStorage.getItem("fwhooks.apiKey") || "",
-    inspectedUrl: "",
     busy: false
   };
 
-  const els = {
-    themeSelect: $("#themeSelect"),
-    webhookForm: $("#webhookForm"),
-    webhookUrl: $("#webhookUrl"),
-    announceToggle: $("#announceToggle"),
-    announcement: $("#announcement"),
+  const el = {
+    form: $("#webhookForm"),
+    webhook: $("#webhookUrl"),
+    preview: $("#dryRunToggle"),
+    announce: $("#announceToggle"),
+    message: $("#announcement"),
     messageField: $("#messageField"),
-    messageCount: $("#messageCount"),
-    dryRunToggle: $("#dryRunToggle"),
-    inspectButton: $("#inspectButton"),
-    runButton: $("#runButton"),
-    resultStatus: $("#resultStatus"),
-    resultText: $("#resultText"),
-    resultDetails: $("#resultDetails"),
+    button: $("#submitButton"),
+    result: $("#result"),
+    resultState: $("#resultState"),
+    resultMessage: $("#resultMessage"),
+    resultMeta: $("#resultMeta"),
     resultName: $("#resultName"),
     resultId: $("#resultId"),
     resultGuild: $("#resultGuild"),
     resultChannel: $("#resultChannel"),
-    statusDot: $("#statusDot"),
-    backendStatusTitle: $("#backendStatusTitle"),
-    backendStatusCopy: $("#backendStatusCopy"),
-    settingsDialog: $("#settingsDialog"),
+    serviceDot: $("#serviceDot"),
+    serviceText: $("#serviceText"),
+    dialog: $("#settingsDialog"),
     apiUrl: $("#apiUrl"),
     apiKey: $("#apiKey"),
     settingsStatus: $("#settingsStatus"),
@@ -39,89 +35,70 @@
 
   let toastTimer;
 
-  function setTheme(value) {
-    const root = document.documentElement;
-    if (value === "dark_dimmed") {
-      root.dataset.colorMode = "dark";
-      root.dataset.darkTheme = "dark_dimmed";
-    } else if (value === "dark") {
-      root.dataset.colorMode = "dark";
-      root.dataset.darkTheme = "dark";
-    } else if (value === "light") {
-      root.dataset.colorMode = "light";
-      root.dataset.lightTheme = "light";
-    } else {
-      root.dataset.colorMode = "auto";
-      root.dataset.lightTheme = "light";
-      root.dataset.darkTheme = "dark";
-    }
-    localStorage.setItem("fwhooks.theme", value);
+  function currentUrl() {
+    return el.webhook.value.trim();
   }
 
-  function showToast(message) {
-    els.toast.textContent = message;
-    els.toast.classList.add("is-visible");
+  function configured() {
+    return Boolean(state.apiUrl && state.apiKey);
+  }
+
+  function setService(status, text) {
+    el.serviceDot.dataset.state = status;
+    el.serviceText.textContent = text;
+  }
+
+  function updateButton() {
+    el.button.disabled = state.busy || !configured() || !currentUrl();
+    el.button.textContent = state.busy
+      ? "Working…"
+      : el.preview.checked ? "Preview Webhook" : "Delete Webhook";
+    el.button.classList.toggle("is-delete", !el.preview.checked);
+  }
+
+  function updateOptions() {
+    el.messageField.hidden = !el.announce.checked;
+    updateButton();
+  }
+
+  function toast(message) {
+    el.toast.textContent = message;
+    el.toast.classList.add("is-visible");
     window.clearTimeout(toastTimer);
-    toastTimer = window.setTimeout(() => els.toast.classList.remove("is-visible"), 3200);
+    toastTimer = window.setTimeout(() => el.toast.classList.remove("is-visible"), 3000);
   }
 
-  function setServiceState(status, title, copy) {
-    els.statusDot.dataset.state = status;
-    els.backendStatusTitle.textContent = title;
-    els.backendStatusCopy.textContent = copy;
-  }
-
-  function updateButtons() {
-    const configured = Boolean(state.apiUrl && state.apiKey);
-    const hasUrl = Boolean(els.webhookUrl.value.trim());
-    els.inspectButton.disabled = state.busy || !configured || !hasUrl;
-    els.runButton.disabled = state.busy || !configured || !state.inspectedUrl;
-    els.runButton.textContent = els.dryRunToggle.checked ? "Preview removal" : "Remove webhook";
-  }
-
-  function updateMessage() {
-    els.messageCount.textContent = els.announcement.value.length + " / 1500";
-    els.messageField.hidden = !els.announceToggle.checked;
-  }
-
-  function escapeHtml(value) {
-    return String(value == null ? "" : value).replace(/[&<>"']/g, (char) => ({
-      "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
-    })[char]);
-  }
-
-  function showResult(item, text) {
-    const status = item && item.status ? item.status : "unknown";
+  function showResult(item, fallbackMessage) {
     const labels = {
       ready: "Ready",
       would_delete: "Preview",
       deleted: "Deleted",
-      unavailable: "Unavailable",
       invalid: "Invalid URL",
+      unavailable: "Unavailable",
       unsupported_type: "Unsupported",
       announcement_failed: "Message failed",
       delete_failed: "Delete failed"
     };
-    els.resultStatus.textContent = labels[status] || status;
-    els.resultStatus.className = "Label " + (
-      status === "deleted" ? "Label--success" :
-      status === "ready" || status === "would_delete" ? "Label--accent" :
-      status === "unavailable" || status === "invalid" || status === "announcement_failed" || status === "delete_failed" ? "Label--danger" :
-      "Label--secondary"
-    );
-    els.resultText.textContent = text || (item && item.detail) || "The request has finished.";
-    const hasDetails = Boolean(item && (item.id || item.name || item.guild_id || item.channel_id));
-    els.resultDetails.hidden = !hasDetails;
-    if (hasDetails) {
-      els.resultName.textContent = item.name || "Unnamed webhook";
-      els.resultId.textContent = item.id || "—";
-      els.resultGuild.textContent = item.guild_id || "—";
-      els.resultChannel.textContent = item.channel_id || "—";
+    const status = item && item.status ? item.status : "unknown";
+    el.result.hidden = false;
+    el.resultState.textContent = labels[status] || status;
+    el.resultState.dataset.state =
+      status === "deleted" || status === "would_delete" ? "success" :
+      status === "invalid" || status === "unavailable" || status === "announcement_failed" || status === "delete_failed" ? "error" : "";
+    el.resultMessage.textContent = fallbackMessage || (item && item.detail) || "Request completed.";
+
+    const hasMeta = Boolean(item && (item.id || item.name || item.guild_id || item.channel_id));
+    el.resultMeta.hidden = !hasMeta;
+    if (hasMeta) {
+      el.resultName.textContent = item.name || "—";
+      el.resultId.textContent = item.id || "—";
+      el.resultGuild.textContent = item.guild_id || "—";
+      el.resultChannel.textContent = item.channel_id || "—";
     }
   }
 
-  async function request(path, body) {
-    const response = await fetch(state.apiUrl + path, {
+  async function post(path, body, url = state.apiUrl) {
+    const response = await fetch(url + path, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -131,158 +108,138 @@
       cache: "no-store",
       credentials: "omit"
     });
+
     let data = {};
     try { data = await response.json(); } catch (_) {}
-    if (!response.ok) throw new Error(data.error || data.message || "Service returned HTTP " + response.status + ".");
+    if (!response.ok) {
+      throw new Error(data.error || data.message || "The service returned HTTP " + response.status + ".");
+    }
     return data;
   }
 
-  function setBusy(busy) {
-    state.busy = busy;
-    els.inspectButton.textContent = busy ? "Working…" : "Inspect webhook";
-    updateButtons();
-  }
+  async function submitWebhook(event) {
+    event.preventDefault();
 
-  function currentUrl() {
-    return els.webhookUrl.value.trim();
-  }
-
-  async function inspectWebhook(event) {
-    if (event) event.preventDefault();
-    const url = currentUrl();
-    if (!url) {
-      showToast("Paste one webhook URL first.");
+    const webhookUrl = currentUrl();
+    if (!webhookUrl) {
+      el.webhook.focus();
       return;
     }
-    setBusy(true);
-    els.resultText.textContent = "Checking the webhook with Discord…";
-    try {
-      const data = await request("/api/webhooks/inspect", { webhook_url: url });
-      const item = data.item || {};
-      showResult(item, item.detail || (item.status === "ready" ? "This incoming webhook is available to inspect." : "The webhook could not be inspected."));
-      if (item.status === "ready") {
-        state.inspectedUrl = url;
-        setServiceState("online", "Connected", "The Rust service and Discord check responded.");
-      } else {
-        state.inspectedUrl = "";
-      }
-    } catch (error) {
-      state.inspectedUrl = "";
-      showResult({ status: "unavailable" }, error.message || "Could not inspect the webhook.");
-      setServiceState("error", "Request failed", "Check the service URL, access key and network connection.");
-    } finally {
-      setBusy(false);
-      updateButtons();
-    }
-  }
 
-  async function removeWebhook() {
-    if (!state.inspectedUrl || state.inspectedUrl !== currentUrl()) {
-      state.inspectedUrl = "";
-      updateButtons();
-      showToast("Inspect the current webhook URL first.");
+    if (!configured()) {
+      toast("Configure the fwhooks service first.");
+      openSettings();
       return;
     }
-    const dryRun = els.dryRunToggle.checked;
-    if (!dryRun) {
-      const accepted = window.confirm("Delete this incoming webhook? This cannot be undone.");
+
+    const preview = el.preview.checked;
+    if (!preview) {
+      const accepted = window.confirm("Delete this webhook? This cannot be undone.");
       if (!accepted) return;
     }
 
-    setBusy(true);
+    state.busy = true;
+    updateButton();
+    el.result.hidden = false;
+    el.resultMessage.textContent = preview ? "Checking the webhook…" : "Sending the message and deleting the webhook…";
+    el.resultMeta.hidden = true;
+
     try {
-      const data = await request("/api/webhooks/purge", {
-        webhook_url: state.inspectedUrl,
-        announce_message: els.announceToggle.checked ? els.announcement.value.trim() : null,
-        dry_run: dryRun,
-        confirmed: !dryRun
+      const data = await post("/api/webhooks/purge", {
+        webhook_url: webhookUrl,
+        announce_message: el.announce.checked ? el.message.value.trim() : null,
+        dry_run: preview,
+        confirmed: !preview
       });
       const item = data.item || {};
-      showResult(item, item.detail || (item.status === "deleted" ? "The webhook was deleted." : item.status === "would_delete" ? "Preview complete. No message was sent and nothing was deleted." : "The request has finished."));
+      let message = item.detail || "Request completed.";
+      if (item.status === "would_delete") message = "Webhook is valid. Preview only — nothing was sent or deleted.";
+      if (item.status === "deleted") message = "Webhook deleted.";
+      showResult(item, message);
+
       if (item.status === "deleted") {
-        state.inspectedUrl = "";
-        els.webhookUrl.value = "";
+        el.webhook.value = "";
+        setService("online", "Service connected");
+      } else if (item.status === "would_delete") {
+        setService("online", "Service connected");
       }
-      updateButtons();
     } catch (error) {
-      showResult({ status: "delete_failed" }, error.message || "The webhook could not be removed.");
+      showResult({ status: "unavailable" }, error.message || "The request failed.");
+      setService("error", "Service connection failed");
     } finally {
-      setBusy(false);
-      updateButtons();
+      state.busy = false;
+      updateButton();
     }
   }
 
   function openSettings() {
-    els.apiUrl.value = state.apiUrl;
-    els.apiKey.value = state.apiKey;
-    els.settingsStatus.textContent = "";
-    els.settingsDialog.showModal();
+    el.apiUrl.value = state.apiUrl;
+    el.apiKey.value = state.apiKey;
+    el.settingsStatus.textContent = "";
+    el.dialog.showModal();
   }
 
   async function testConnection() {
-    const base = els.apiUrl.value.trim().replace(/\/+$/, "");
-    const key = els.apiKey.value.trim();
-    if (!base || !key) {
-      els.settingsStatus.textContent = "Enter the service URL and access key.";
+    const url = el.apiUrl.value.trim().replace(/\/+$/, "");
+    const key = el.apiKey.value.trim();
+    if (!url || !key) {
+      el.settingsStatus.textContent = "Enter an API URL and access key.";
       return;
     }
-    els.settingsStatus.textContent = "Checking service…";
-    try {
-      const health = await fetch(base + "/health", { cache: "no-store", credentials: "omit" });
-      if (!health.ok) throw new Error("Service returned HTTP " + health.status + ".");
-      const healthData = await health.json();
-      if (!healthData.ok) throw new Error("The service did not report healthy.");
 
-      const protectedCheck = await fetch(base + "/api/webhooks/inspect", {
+    el.settingsStatus.textContent = "Testing…";
+    try {
+      const health = await fetch(url + "/health", { cache: "no-store", credentials: "omit" });
+      if (!health.ok) throw new Error("Health check returned HTTP " + health.status + ".");
+      const info = await health.json();
+      if (!info.ok) throw new Error("The API did not report healthy.");
+
+      const authCheck = await fetch(url + "/api/webhooks/inspect", {
         method: "POST",
         headers: { "Content-Type": "application/json", "X-FWHOOKS-KEY": key },
         body: JSON.stringify({ webhook_url: "" }),
         cache: "no-store",
         credentials: "omit"
       });
-      if (protectedCheck.status === 401 || protectedCheck.status === 503) throw new Error("The access key was rejected or the service is not configured.");
-      if (protectedCheck.status !== 400) throw new Error("The protected API check returned HTTP " + protectedCheck.status + ".");
-      els.settingsStatus.textContent = "Connection and access key look good.";
-      setServiceState("online", "Connected", "The Rust service accepted the access key.");
+      if (authCheck.status === 401 || authCheck.status === 503) {
+        throw new Error("The access key was rejected or is not configured.");
+      }
+      if (authCheck.status !== 400) throw new Error("API access check returned HTTP " + authCheck.status + ".");
+
+      el.settingsStatus.textContent = "Connection and access key are valid.";
+      setService("online", "Service connected");
     } catch (error) {
-      els.settingsStatus.textContent = error.message || "Could not connect.";
-      setServiceState("error", "Connection failed", "Check the service URL, access key and CORS settings.");
+      el.settingsStatus.textContent = error.message || "Could not connect.";
+      setService("error", "Service connection failed");
     }
   }
 
   function saveSettings() {
-    state.apiUrl = els.apiUrl.value.trim().replace(/\/+$/, "");
-    state.apiKey = els.apiKey.value.trim();
+    state.apiUrl = el.apiUrl.value.trim().replace(/\/+$/, "");
+    state.apiKey = el.apiKey.value.trim();
+
     if (state.apiUrl) localStorage.setItem("fwhooks.apiUrl", state.apiUrl);
     else localStorage.removeItem("fwhooks.apiUrl");
+
     if (state.apiKey) sessionStorage.setItem("fwhooks.apiKey", state.apiKey);
     else sessionStorage.removeItem("fwhooks.apiKey");
-    state.inspectedUrl = "";
-    els.settingsDialog.close();
-    setServiceState("offline", state.apiUrl && state.apiKey ? "Service configured" : "Not connected", "Test the connection before using the service.");
-    updateButtons();
-    showToast("Service settings saved in this browser.");
+
+    el.dialog.close();
+    setService(configured() ? "idle" : "", configured() ? "Service configured" : "Service not configured");
+    updateButton();
+    toast("Settings saved.");
   }
 
-  const storedTheme = localStorage.getItem("fwhooks.theme") || "auto";
-  els.themeSelect.value = storedTheme;
-  setTheme(storedTheme);
-  els.themeSelect.addEventListener("change", () => setTheme(els.themeSelect.value));
-  els.webhookForm.addEventListener("submit", inspectWebhook);
-  els.webhookUrl.addEventListener("input", () => {
-    if (currentUrl() !== state.inspectedUrl) state.inspectedUrl = "";
-    updateButtons();
-  });
-  els.announceToggle.addEventListener("change", updateMessage);
-  els.announcement.addEventListener("input", updateMessage);
-  els.dryRunToggle.addEventListener("change", updateButtons);
-  els.runButton.addEventListener("click", removeWebhook);
+  el.form.addEventListener("submit", submitWebhook);
+  el.webhook.addEventListener("input", updateButton);
+  el.preview.addEventListener("change", updateButton);
+  el.announce.addEventListener("change", updateOptions);
   $("#openSettings").addEventListener("click", openSettings);
-  $("#closeSettings").addEventListener("click", () => els.settingsDialog.close());
+  $("#serviceSettings").addEventListener("click", openSettings);
+  $("#closeSettings").addEventListener("click", () => el.dialog.close());
   $("#testConnection").addEventListener("click", testConnection);
   $("#saveSettings").addEventListener("click", saveSettings);
 
-  updateMessage();
-  updateButtons();
-  if (state.apiUrl && state.apiKey) setServiceState("offline", "Service configured", "Test the connection before using the service.");
+  if (configured()) setService("", "Service configured");
+  updateOptions();
 })();
