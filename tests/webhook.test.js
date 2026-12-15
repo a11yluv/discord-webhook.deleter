@@ -4,16 +4,57 @@ import { getDeleteError, normalizeWebhookUrl } from "../src/webhook.js";
 
 const VALID_URL = "https://discord.com/api/webhooks/123456789012345678/abc_DEF-123.token";
 
-test("normalizes a valid Discord webhook URL", () => {
+test("accepts the standard Discord webhook URL", () => {
   assert.equal(normalizeWebhookUrl(VALID_URL), VALID_URL);
 });
 
-test("accepts a trailing slash and removes it", () => {
-  assert.equal(normalizeWebhookUrl(VALID_URL + "/"), VALID_URL);
+test("accepts legacy discordapp.com webhook URLs", () => {
+  const url = VALID_URL.replace("discord.com", "discordapp.com");
+  assert.equal(normalizeWebhookUrl(url), url);
 });
 
-test("rejects a non-Discord host", () => {
-  assert.throws(() => normalizeWebhookUrl(VALID_URL.replace("discord.com", "example.com")), /discord.com/);
+test("accepts Discord Canary and PTB webhook URLs", () => {
+  for (const host of ["canary.discord.com", "ptb.discord.com"]) {
+    const url = VALID_URL.replace("discord.com", host);
+    assert.equal(normalizeWebhookUrl(url), url);
+  }
+});
+
+test("accepts versioned v9 and v10 API webhook routes", () => {
+  for (const version of ["v9", "v10"]) {
+    const url = VALID_URL.replace("/api/webhooks/", "/api/" + version + "/webhooks/");
+    assert.equal(normalizeWebhookUrl(url), url);
+  }
+});
+
+test("removes a trailing slash but preserves the approved host", () => {
+  assert.equal(normalizeWebhookUrl(VALID_URL + "/"), VALID_URL);
+  const legacyUrl = VALID_URL.replace("discord.com", "discordapp.com");
+  assert.equal(normalizeWebhookUrl(legacyUrl + "/"), legacyUrl);
+});
+
+test("rejects webhook.discord.com because it is not an approved API host", () => {
+  const url = VALID_URL.replace("discord.com", "webhook.discord.com");
+  assert.throws(() => normalizeWebhookUrl(url), /discord.com/);
+});
+
+test("rejects lookalike and unlisted subdomains", () => {
+  for (const host of [
+    "evil-discord.com",
+    "discord.com.evil.example",
+    "hooks.discord.com",
+    "foo.canary.discord.com"
+  ]) {
+    const url = VALID_URL.replace("discord.com", host);
+    assert.throws(() => normalizeWebhookUrl(url), /discord.com/);
+  }
+});
+
+test("rejects non-Discord hosts", () => {
+  assert.throws(
+    () => normalizeWebhookUrl(VALID_URL.replace("discord.com", "example.com")),
+    /discord.com/
+  );
 });
 
 test("rejects insecure HTTP", () => {
@@ -25,15 +66,16 @@ test("rejects query strings and fragments", () => {
   assert.throws(() => normalizeWebhookUrl(VALID_URL + "#token"), /query string/);
 });
 
-test("rejects extra path segments", () => {
+test("rejects extra path segments and unsupported API versions", () => {
   assert.throws(() => normalizeWebhookUrl(VALID_URL + "/messages"), /full/);
+  assert.throws(
+    () => normalizeWebhookUrl(VALID_URL.replace("/api/webhooks/", "/api/v8/webhooks/")),
+    /full/
+  );
 });
 
-test("rejects empty input", () => {
+test("rejects empty and non-webhook Discord URLs", () => {
   assert.throws(() => normalizeWebhookUrl("  "), /Paste/);
-});
-
-test("rejects non-webhook Discord URLs", () => {
   assert.throws(() => normalizeWebhookUrl("https://discord.com/channels/123/456"), /full/);
 });
 

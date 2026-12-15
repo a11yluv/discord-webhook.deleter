@@ -1,8 +1,20 @@
-const WEBHOOK_PATH = /^\/api\/webhooks\/(\d+)\/([A-Za-z0-9._-]+)\/?$/;
+const ALLOWED_WEBHOOK_HOSTS = new Set([
+  "discord.com",
+  "discordapp.com",
+  "canary.discord.com",
+  "ptb.discord.com"
+]);
+
+// Discord currently documents API v9 and v10. Versioned paths are optional
+// because URLs copied from the Discord client use /api/webhooks/...
+const WEBHOOK_PATH = /^\/api\/(?:v(9|10)\/)?webhooks\/(\d+)\/([A-Za-z0-9._-]+)\/?$/;
 
 /**
- * Validate a Discord webhook URL and return its canonical endpoint.
- * The token is deliberately kept in memory and is never persisted.
+ * Validate an incoming Discord webhook URL and return the same approved
+ * endpoint without a trailing slash. Do not rewrite the hostname: legacy and
+ * test-build URLs should be sent to the host the user actually pasted.
+ *
+ * The token stays in React memory and is never persisted.
  */
 export function normalizeWebhookUrl(value) {
   if (typeof value !== "string" || value.trim().length === 0) {
@@ -16,22 +28,24 @@ export function normalizeWebhookUrl(value) {
     throw new Error("That does not look like a valid URL.");
   }
 
-  if (parsed.protocol !== "https:" || parsed.hostname !== "discord.com") {
-    throw new Error("Use an HTTPS discord.com webhook URL.");
+  if (parsed.protocol !== "https:" || !ALLOWED_WEBHOOK_HOSTS.has(parsed.hostname)) {
+    throw new Error(
+      "Use an HTTPS webhook URL from discord.com, discordapp.com, canary.discord.com, or ptb.discord.com."
+    );
   }
 
   if (parsed.username || parsed.password || parsed.port || parsed.search || parsed.hash) {
     throw new Error("Remove any credentials, port, query string, or fragment from the URL.");
   }
 
-  const match = parsed.pathname.match(WEBHOOK_PATH);
-  if (!match) {
-    throw new Error("Use the full /api/webhooks/{id}/{token} URL.");
+  if (!WEBHOOK_PATH.test(parsed.pathname)) {
+    throw new Error("Use the full /api/webhooks/{id}/{token} URL, optionally with /v9 or /v10.");
   }
 
-  const webhookId = match[1];
-  const webhookToken = match[2];
-  return "https://discord.com/api/webhooks/" + webhookId + "/" + webhookToken;
+  // Preserve the approved host and versioned path exactly. Remove only a
+  // trailing slash so the DELETE request targets the correct route.
+  const path = parsed.pathname.replace(/\/+$/, "");
+  return parsed.origin + path;
 }
 
 /**
@@ -47,7 +61,7 @@ export function getDeleteError(status) {
   }
 
   if (status === 429) {
-    return "Discord rate-limited the request. Wait a moment before trying again.";
+    return "Discord rate-limited this request. Wait a moment before trying again.";
   }
 
   return "Discord responded with HTTP " + status + ".";

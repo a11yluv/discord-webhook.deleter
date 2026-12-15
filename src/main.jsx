@@ -166,7 +166,7 @@ function App() {
                       aria-describedby="webhook-caption"
                     />
                     <FormControl.Caption id="webhook-caption">
-                      The URL contains the secret token that authorizes deletion.
+                      Accepts discord.com, legacy discordapp.com, canary.discord.com, and ptb.discord.com URLs.
                     </FormControl.Caption>
                     {inputError ? (
                       <FormControl.Validation variant="error">
