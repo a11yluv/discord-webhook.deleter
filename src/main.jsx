@@ -16,50 +16,45 @@ const REPOSITORY_URL = "https://github.com/a11yluv/discord-webhook.deleter";
 
 function App() {
   const [webhookUrl, setWebhookUrl] = useState("");
-  const [validatedUrl, setValidatedUrl] = useState("");
+  const [deleteUrl, setDeleteUrl] = useState("");
   const [inputError, setInputError] = useState("");
   const [status, setStatus] = useState(null);
   const [deleting, setDeleting] = useState(false);
   const inputRef = useRef(null);
 
-  function handleInputChange(event) {
+  function handleChange(event) {
     setWebhookUrl(event.currentTarget.value);
-    setValidatedUrl("");
+    setDeleteUrl("");
     setInputError("");
     setStatus(null);
   }
 
-  function prepareDelete(event) {
+  function handleSubmit(event) {
     event.preventDefault();
     if (deleting) return;
 
     try {
-      const normalized = normalizeWebhookUrl(webhookUrl);
+      setDeleteUrl(normalizeWebhookUrl(webhookUrl));
       setInputError("");
       setStatus(null);
-      setValidatedUrl(normalized);
     } catch (error) {
-      setValidatedUrl("");
+      setDeleteUrl("");
       setInputError(error.message);
       inputRef.current?.focus();
     }
   }
 
-  function cancelDelete() {
-    setValidatedUrl("");
-  }
-
-  async function confirmDelete() {
-    if (!validatedUrl || deleting) return;
+  async function handleDelete() {
+    if (!deleteUrl || deleting) return;
 
     setDeleting(true);
-    setStatus({ type: "pending", message: "Sending the DELETE request to Discord…" });
+    setStatus({ type: "pending", message: "Deleting webhook…" });
 
     const controller = new AbortController();
-    const timeoutId = window.setTimeout(() => controller.abort(), 20000);
+    const timeout = window.setTimeout(() => controller.abort(), 20000);
 
     try {
-      const response = await fetch(validatedUrl, {
+      const response = await fetch(deleteUrl, {
         method: "DELETE",
         mode: "cors",
         credentials: "omit",
@@ -68,32 +63,25 @@ function App() {
         signal: controller.signal
       });
 
-      if (!response.ok) {
-        throw new Error(getDeleteError(response.status));
-      }
+      if (!response.ok) throw new Error(getDeleteError(response.status));
 
       setWebhookUrl("");
-      setValidatedUrl("");
+      setDeleteUrl("");
       setInputError("");
-      setStatus({
-        type: "success",
-        message: "Webhook deleted. Discord confirmed the request."
-      });
+      setStatus({ type: "success", message: "Webhook deleted." });
     } catch (error) {
-      let message;
+      let message = error.message || "The request failed.";
 
       if (error.name === "AbortError") {
-        message = "The request timed out. Check Discord before retrying; the DELETE may already have reached Discord.";
+        message = "Request timed out. Check Discord before trying again.";
       } else if (error instanceof TypeError) {
-        message = "The browser could not read Discord’s response. This may be a network or CORS restriction. Check whether the webhook still exists before retrying.";
-      } else {
-        message = error.message || "The request could not be completed.";
+        message = "Discord's response could not be read. This may be a network or CORS issue. Check the webhook before retrying.";
       }
 
       setStatus({ type: "error", message });
-      setValidatedUrl("");
+      setDeleteUrl("");
     } finally {
-      window.clearTimeout(timeoutId);
+      window.clearTimeout(timeout);
       setDeleting(false);
     }
   }
@@ -111,7 +99,7 @@ function App() {
             discord-webhook.deleter
           </a>
           <a className="header-repository-link" href={REPOSITORY_URL} target="_blank" rel="noreferrer">
-            View repository <span aria-hidden="true">↗</span>
+            GitHub <span aria-hidden="true">↗</span>
           </a>
         </div>
       </header>
@@ -127,9 +115,8 @@ function App() {
         <section className="page-heading">
           <div>
             <h1>Webhook deleter</h1>
-            <p>Remove one incoming Discord webhook using its token URL.</p>
+            <p>Delete an incoming Discord webhook.</p>
           </div>
-          <span className="page-badge">Browser only</span>
         </section>
 
         <div className="content-grid">
@@ -138,13 +125,13 @@ function App() {
               <div className="panel-heading">
                 <div>
                   <h2 id="delete-heading">Delete webhook</h2>
-                  <p>Paste the full webhook URL to revoke it permanently.</p>
+                  <p>Paste the webhook URL to continue.</p>
                 </div>
                 <span className="danger-label">Danger zone</span>
               </div>
 
               <div className="panel-body">
-                <form onSubmit={prepareDelete} noValidate>
+                <form onSubmit={handleSubmit} noValidate>
                   <FormControl className="form-control" required>
                     <FormControl.Label htmlFor="webhook-url">Webhook URL</FormControl.Label>
                     <TextInput
@@ -153,7 +140,7 @@ function App() {
                       name="webhook-url"
                       type="text"
                       value={webhookUrl}
-                      onChange={handleInputChange}
+                      onChange={handleChange}
                       placeholder="https://discord.com/api/webhooks/..."
                       autoComplete="off"
                       autoCapitalize="none"
@@ -166,7 +153,7 @@ function App() {
                       aria-describedby="webhook-caption"
                     />
                     <FormControl.Caption id="webhook-caption">
-                      Incoming webhooks only. Supports stable, legacy, Canary, and PTB URLs, including GitHub/Slack integration links.
+                      Accepts discord.com, discordapp.com, canary.discord.com and ptb.discord.com.
                     </FormControl.Caption>
                     {inputError ? (
                       <FormControl.Validation variant="error">
@@ -187,25 +174,25 @@ function App() {
                   </div>
                 </form>
 
-                {validatedUrl ? (
+                {deleteUrl ? (
                   <section className="confirmation" aria-live="polite" aria-labelledby="confirm-heading">
                     <div className="confirmation-copy">
-                      <h3 id="confirm-heading">Confirm permanent deletion</h3>
-                      <p>This cannot be undone. Any service using this webhook will stop receiving messages.</p>
+                      <h3 id="confirm-heading">Delete this webhook?</h3>
+                      <p>This can't be undone. Services using this URL will stop receiving messages.</p>
                     </div>
                     <div className="confirmation-actions">
-                      <Button type="button" variant="default" onClick={cancelDelete} disabled={deleting}>
+                      <Button type="button" variant="default" onClick={() => setDeleteUrl("")} disabled={deleting}>
                         Cancel
                       </Button>
                       <Button
                         type="button"
                         variant="danger"
-                        onClick={confirmDelete}
+                        onClick={handleDelete}
                         loading={deleting}
                         loadingAnnouncement="Deleting webhook"
                         disabled={deleting}
                       >
-                        Confirm deletion
+                        Confirm delete
                       </Button>
                     </div>
                   </section>
@@ -221,38 +208,34 @@ function App() {
             </div>
 
             <p className="privacy-line">
-              Your URL stays in this tab and is sent directly to Discord only after confirmation.
+              The URL stays in this tab and is sent to Discord after you confirm.
             </p>
           </section>
 
-          <aside className="sidebar" aria-label="Request information">
+          <aside className="sidebar" aria-label="About webhook deletion">
             <section className="sidebar-panel">
-              <h2>Request details</h2>
+              <h2>Request</h2>
               <dl className="details-list">
                 <div>
                   <dt>Method</dt>
                   <dd><code className="method-code">DELETE</code></dd>
                 </div>
                 <div>
-                  <dt>URL hosts</dt>
-                  <dd>4 approved hosts</dd>
+                  <dt>API</dt>
+                  <dd>Discord</dd>
                 </div>
                 <div>
-                  <dt>Webhook type</dt>
-                  <dd>Incoming (type 1)</dd>
-                </div>
-                <div>
-                  <dt>Server storage</dt>
-                  <dd>None</dd>
+                  <dt>Type</dt>
+                  <dd>Incoming webhook</dd>
                 </div>
               </dl>
             </section>
 
             <section className="sidebar-panel sidebar-panel--note">
-              <h2>Before you delete</h2>
-              <p>Incoming (type 1) webhooks use a token URL. Channel Follower (type 2) and Application (type 3) webhooks need authenticated management and cannot be deleted with this form.</p>
+              <h2>Not supported</h2>
+              <p>Channel follower and application webhooks use different authenticated endpoints. This form only handles incoming webhooks.</p>
               <a href="https://discord.com/developers/docs/resources/webhook#delete-webhook-with-token" target="_blank" rel="noreferrer">
-                Discord API reference <span aria-hidden="true">↗</span>
+                Discord API docs <span aria-hidden="true">↗</span>
               </a>
             </section>
           </aside>
@@ -260,8 +243,8 @@ function App() {
 
         <footer className="page-footer">
           <span>fwhooks</span>
-          <span>Open source · No backend · No URL storage</span>
-          <a href={REPOSITORY_URL} target="_blank" rel="noreferrer">Source code</a>
+          <span>Runs in your browser</span>
+          <a href={REPOSITORY_URL} target="_blank" rel="noreferrer">Source</a>
         </footer>
       </main>
     </div>

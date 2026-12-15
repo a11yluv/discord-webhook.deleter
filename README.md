@@ -1,61 +1,46 @@
 # fwhooks
 
-A single-purpose Discord webhook deleter built with React, Vite, and GitHub Primer Product UI.
+A small web app for deleting Discord incoming webhooks.
 
-Paste one incoming webhook URL, confirm, and fwhooks sends the DELETE request directly from your browser to Discord. There is no Rust service, API proxy, bot token, database, or URL storage.
-
-## Features
-
-- One webhook URL per operation.
-- Validates the URL before making a request.
-- Accepts the stable `discord.com`, legacy `discordapp.com`, and Discord Canary/PTB hosts.
-- Accepts unversioned and API v9/v10 webhook routes.
-- Recognizes GitHub-compatible `/github` and Slack-compatible `/slack` links, removing those execution-only suffixes before deletion.
-- Rejects unlisted/lookalike hosts such as `webhook.discord.com`; it is not a documented Discord API hostname.
-- Deletes incoming webhooks only (Discord webhook type 1), which expose a generated token.
-- Channel Follower (type 2) and Application (type 3) webhooks do not use this tokenized URL flow and require authenticated management.
-- Requires a second confirmation before permanent deletion.
-- Sends DELETE to the token-authenticated /api/webhooks/{id}/{token} endpoint on the approved host the user supplied.
-- Does not store the webhook URL or send it to a fwhooks server.
-- Uses Primer React components and the dark_dimmed Product UI theme.
-- Responsive layout with reduced-motion support.
-
-## Requirements
-
-- Node.js 22.12 or newer.
-- npm.
+Paste a webhook URL, confirm, and fwhooks sends a DELETE request straight to Discord. The URL is kept in the tab and isn't sent to another service.
 
 ## Run locally
 
-    npm install
-    npm run dev
+Requires Node.js 22.12 or newer.
 
-Vite prints a local development URL. Open that URL in your browser.
+\`\`\`sh
+npm install
+npm run dev
+\`\`\`
 
 ## Test and build
 
-    npm test
-    npm run build
-    npm run preview
+\`\`\`sh
+npm test
+npm run build
+\`\`\`
 
-## Deploy to GitHub Pages
+## Supported URLs
 
-The Pages workflow builds the React app and deploys the generated dist/ directory on every push to main.
+The form accepts webhook URLs on:
 
-Published site:
+- \`discord.com\`
+- \`discordapp.com\`
+- \`canary.discord.com\`
+- \`ptb.discord.com\`
+
+Unversioned, API v9 and API v10 paths are accepted. GitHub and Slack webhook URLs ending in \`/github\` or \`/slack\` are also accepted; those suffixes are removed before deletion.
+
+Only incoming webhooks can be deleted with a token URL. Channel follower and application webhooks need a different authenticated request.
+
+## GitHub Pages
+
+The site is deployed from the \`main\` branch by GitHub Actions:
 
 https://a11yluv.github.io/discord-webhook.deleter/
 
-## Privacy and security
+Discord must allow the browser request through CORS. If it doesn't, a static site can't work around that restriction. Check whether the webhook was deleted before retrying a request that failed with a network error.
 
-The webhook URL contains the token that authorizes use and deletion. Treat it like a password. fwhooks keeps the value in React state in the current browser tab and does not persist or transmit it to any service other than Discord when you confirm deletion.
+## License
 
-Discord documents the token-authenticated delete endpoint here:
-
-https://discord.com/developers/docs/resources/webhook#delete-webhook-with-token
-
-A direct browser request still depends on Discord allowing the page's origin through CORS. If the browser blocks the request, a static frontend cannot override that server-side policy. In that case, check whether the webhook was deleted before retrying, because the request may have reached Discord even if the browser could not read the response.
-
-## Disclaimer
-
-fwhooks is an independent community tool and is not affiliated with Discord or GitHub.
+Unlicense. See [LICENSE](LICENSE).

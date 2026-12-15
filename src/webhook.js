@@ -1,74 +1,56 @@
-const ALLOWED_WEBHOOK_HOSTS = new Set([
+const hosts = new Set([
   "discord.com",
   "discordapp.com",
   "canary.discord.com",
   "ptb.discord.com"
 ]);
 
-// Discord documents API v9 and v10. Copied webhook URLs normally use the
-// unversioned route. GitHub/Slack-compatible execution URLs add a suffix,
-// which is not part of the token-authenticated DELETE route.
-const WEBHOOK_PATH =
+const webhookPath =
   /^\/api\/(?:(v9|v10)\/)?webhooks\/(\d+)\/([A-Za-z0-9._-]+)(?:\/(github|slack))?\/?$/;
 
 export function normalizeWebhookUrl(value) {
-  if (typeof value !== "string" || value.trim().length === 0) {
+  if (typeof value !== "string" || !value.trim()) {
     throw new Error("Paste a Discord webhook URL.");
   }
 
-  let parsed;
+  let url;
   try {
-    parsed = new URL(value.trim());
+    url = new URL(value.trim());
   } catch {
-    throw new Error("That does not look like a valid URL.");
+    throw new Error("Enter a valid URL.");
   }
 
-  if (parsed.protocol !== "https:" || !ALLOWED_WEBHOOK_HOSTS.has(parsed.hostname)) {
+  if (url.protocol !== "https:" || !hosts.has(url.hostname)) {
     throw new Error(
-      "Use an HTTPS webhook URL from discord.com, discordapp.com, canary.discord.com, or ptb.discord.com."
+      "Use an HTTPS URL from discord.com, discordapp.com, canary.discord.com, or ptb.discord.com."
     );
   }
 
-  if (parsed.username || parsed.password || parsed.port || parsed.search || parsed.hash) {
-    throw new Error("Remove any credentials, port, query string, or fragment from the URL.");
+  if (url.username || url.password || url.port || url.search || url.hash) {
+    throw new Error("Remove any credentials, port, query string, or fragment.");
   }
 
-  const match = parsed.pathname.match(WEBHOOK_PATH);
+  const match = url.pathname.match(webhookPath);
   if (!match) {
-    throw new Error(
-      "Use the full /api/webhooks/{id}/{token} URL, optionally with /v9, /v10, /github, or /slack."
-    );
+    throw new Error("Use a full webhook URL with its ID and token.");
   }
 
-  const apiVersion = match[1] ?? "";
-  const webhookId = match[2];
-  const webhookToken = match[3];
-
-  // /github and /slack are execution-only endpoints. Delete Webhook with
-  // Token uses the base /webhooks/{id}/{token} path.
-  return (
-    parsed.origin +
-    "/api/" +
-    (apiVersion ? apiVersion + "/" : "") +
-    "webhooks/" +
-    webhookId +
-    "/" +
-    webhookToken
-  );
+  const [, version, id, token] = match;
+  return url.origin + "/api/" + (version ? version + "/" : "") + "webhooks/" + id + "/" + token;
 }
 
 export function getDeleteError(status) {
   if (status === 404) {
-    return "Discord could not find this webhook. It may be invalid or already deleted.";
+    return "Webhook not found. It may already have been deleted.";
   }
 
   if (status === 401 || status === 403) {
-    return "Discord rejected this webhook URL. Check that the token is correct.";
+    return "Discord rejected the webhook URL. Check that it is correct.";
   }
 
   if (status === 429) {
-    return "Discord rate-limited this request. Wait a moment before trying again.";
+    return "Discord is rate-limiting requests. Try again in a moment.";
   }
 
-  return "Discord responded with HTTP " + status + ".";
+  return "Discord returned HTTP " + status + ".";
 }
