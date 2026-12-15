@@ -9,8 +9,8 @@
   --muted: #8b949e;
   --faint: #6e7681;
   --blue: #2f81f7;
-  --green: #238636;
-  --green-hover: #2ea043;
+  --blue-button: #1f6feb;
+  --blue-button-hover: #388bfd;
   --red: #da3633;
   --red-hover: #f85149;
   --danger-bg: #490b11;
@@ -196,14 +196,14 @@ h1 {
   padding: 6px 12px;
   border: 1px solid rgba(240, 246, 252, .1);
   border-radius: var(--radius);
-  background: var(--green);
+  background: var(--blue-button);
   color: #fff;
   font-size: 12px;
   font-weight: 600;
   transition: background .12s ease;
 }
 
-.delete-button:hover:not(:disabled) { background: var(--green-hover); }
+.delete-button:hover:not(:disabled) { background: var(--blue-button-hover); }
 
 .delete-button.is-delete { background: var(--red); }
 .delete-button.is-delete:hover:not(:disabled) { background: var(--red-hover); }
