@@ -1,42 +1,55 @@
 # fwhooks
 
-A small, single-purpose Discord webhook deleter. Paste one incoming webhook URL, confirm, and the browser sends the DELETE request directly to Discord.
+A single-purpose Discord webhook deleter built with React, Vite, and GitHub Primer Product UI.
 
-## What it does
+Paste one incoming webhook URL, confirm, and fwhooks sends the DELETE request directly from your browser to Discord. There is no Rust service, API proxy, bot token, database, or URL storage.
 
-- Accepts one Discord webhook URL at a time.
-- Checks that the URL is a direct Discord webhook endpoint before sending anything.
-- Requires a browser confirmation before the irreversible DELETE request.
-- Sends `DELETE https://discord.com/api/webhooks/{webhook_id}/{webhook_token}` from the browser.
+## Features
+
+- One webhook URL per operation.
+- Validates the URL before making a request.
+- Requires a second confirmation before permanent deletion.
+- Sends DELETE https://discord.com/api/webhooks/{id}/{token} directly to Discord.
 - Does not store the webhook URL or send it to a fwhooks server.
-- Uses React and [Primer Brand](https://primer.style/brand/) components in dark mode.
+- Uses Primer React components and the dark_dimmed Product UI theme.
+- Responsive layout with reduced-motion support.
 
-There is no Rust service, bot token, service URL, access key, database, or proxy.
+## Requirements
+
+- Node.js 22.12 or newer.
+- npm.
 
 ## Run locally
 
-Serve the repository root over HTTP so the browser can load the ES modules:
+    npm install
+    npm run dev
 
-```sh
-python -m http.server 5500
-```
+Vite prints a local development URL. Open that URL in your browser.
 
-Then open http://localhost:5500.
+## Test and build
 
-React, htm, and Primer Brand are loaded as version-pinned ES modules from esm.sh; Primer Brand's stylesheet is loaded from unpkg. No build step is required.
+    npm test
+    npm run build
+    npm run preview
 
 ## Deploy to GitHub Pages
 
-The site is static. Keep GitHub Pages configured to deploy the `main` branch from `/(root)`.
+The Pages workflow builds the React app and deploys the generated dist/ directory on every push to main.
 
-Published page:
+Published site:
 
 https://a11yluv.github.io/discord-webhook.deleter/
 
-## Notes
+## Privacy and security
 
-The webhook URL includes the secret token that authorizes deletion. Only paste a URL you are authorized to revoke, and treat it like a password.
+The webhook URL contains the token that authorizes use and deletion. Treat it like a password. fwhooks keeps the value in React state in the current browser tab and does not persist or transmit it to any service other than Discord when you confirm deletion.
 
-The app deliberately does not post a bot-authored announcement. Doing that securely would require a bot token, and a bot token must not be embedded in a public browser app.
+Discord documents the token-authenticated delete endpoint here:
 
-A direct browser request depends on Discord allowing the site's origin through CORS. If the browser reports a CORS/network error, the browser has no way to bypass that restriction without a server-side proxy.
+https://discord.com/developers/docs/resources/webhook#delete-webhook-with-token
+
+A direct browser request still depends on Discord allowing the page's origin through CORS. If the browser blocks the request, a static frontend cannot override that server-side policy. In that case, check whether the webhook was deleted before retrying, because the request may have reached Discord even if the browser could not read the response.
+
+## Disclaimer
+
+fwhooks is an independent community tool and is not affiliated with Discord or GitHub.
