@@ -1,76 +1,42 @@
 # fwhooks
 
-A small Discord webhook utility. Paste one incoming webhook URL, preview the operation, and delete that webhook. No bulk input or server-wide scanning.
+A small, single-purpose Discord webhook deleter. Paste one incoming webhook URL, confirm, and the browser sends the DELETE request directly to Discord.
 
-The page is plain HTML, CSS and JavaScript. Its visual style is a compact dark interface using GitHub's familiar dark palette: near-black page background, slate panels, thin borders, small controls and restrained blue/green/red states. There are no UI frameworks, icon packs or font CDNs.
+## What it does
 
-## Features
+- Accepts one Discord webhook URL at a time.
+- Checks that the URL is a direct Discord webhook endpoint before sending anything.
+- Requires a browser confirmation before the irreversible DELETE request.
+- Sends `DELETE https://discord.com/api/webhooks/{webhook_id}/{webhook_token}` from the browser.
+- Does not store the webhook URL or send it to a fwhooks server.
+- Uses React and [Primer Brand](https://primer.style/brand/) components in dark mode.
 
-- One webhook URL per operation.
-- Preview mode is on by default.
-- Live deletion requires a browser confirmation.
-- Optional message posted as the Discord bot before deletion.
-- The bot message is posted with mentions disabled.
-- The Discord bot token is stored only on the Rust API host.
-- API requests require a separate service access key.
+There is no Rust service, bot token, service URL, access key, database, or proxy.
 
-## Hosting
+## Run locally
 
-GitHub Pages serves the static page. The Rust API runs separately as a container service; GitHub Pages cannot run a persistent Rust process.
+Serve the repository root over HTTP so the browser can load the ES modules:
+
+```sh
+python -m http.server 5500
+```
+
+Then open http://localhost:5500.
+
+React, htm, and Primer Brand are loaded as version-pinned ES modules from esm.sh; Primer Brand's stylesheet is loaded from unpkg. No build step is required.
+
+## Deploy to GitHub Pages
+
+The site is static. Keep GitHub Pages configured to deploy the `main` branch from `/(root)`.
 
 Published page:
 
 https://a11yluv.github.io/discord-webhook.deleter/
 
-GitHub Pages is configured to deploy from the `main` branch root.
+## Notes
 
-## Rust API
+The webhook URL includes the secret token that authorizes deletion. Only paste a URL you are authorized to revoke, and treat it like a password.
 
-Build the container from the repository root:
+The app deliberately does not post a bot-authored announcement. Doing that securely would require a bot token, and a bot token must not be embedded in a public browser app.
 
-```sh
-docker build -t fwhooks-api ./backend
-docker run --rm -p 8080:8080 --env-file backend/.env fwhooks-api
-```
-
-Required environment variable:
-
-- `FWHOOKS_ACCESS_KEY`: a long random value entered in the page's Settings dialog.
-
-Optional:
-
-- `DISCORD_BOT_TOKEN`: required for live deletion when "Post a message first" is enabled.
-- `FRONTEND_ORIGINS`: comma-separated allowed browser origins. Default includes `https://a11yluv.github.io`.
-- `PORT`: listen port, default 8080.
-
-Never put a Discord bot token or a real `.env` file in this repository.
-
-## Use it
-
-1. Deploy the Rust container to an HTTPS-capable host.
-2. Set `FWHOOKS_ACCESS_KEY` on that host.
-3. Set `DISCORD_BOT_TOKEN` if bot-authored messages are needed.
-4. Open fwhooks and save the API URL and access key under Settings.
-5. Paste a single webhook URL.
-6. Leave Preview only enabled to verify it. Turn it off to delete, then confirm.
-
-The webhook URL contains its own secret token. Treat it like a password.
-
-## API
-
-All protected routes require `X-FWHOOKS-KEY`.
-
-- `GET /health`
-- `POST /api/webhooks/inspect` with `{ "webhook_url": "..." }`
-- `POST /api/webhooks/purge` with `webhook_url`, `announce_message`, `dry_run` and `confirmed`
-
-The API accepts one URL string, rejects whitespace and line breaks, only follows direct Discord webhook endpoints, and does not follow redirects.
-
-## Tests
-
-```sh
-cd backend
-cargo test
-```
-
-See [LICENSE](LICENSE).
+A direct browser request depends on Discord allowing the site's origin through CORS. If the browser reports a CORS/network error, the browser has no way to bypass that restriction without a server-side proxy.
