@@ -144,8 +144,7 @@ input {
   color: #6e7681;
 }
 
-.repo-visibility,
-.page-badge {
+.repo-visibility {
   display: inline-flex;
   align-items: center;
   border: 1px solid #30363d;
@@ -573,11 +572,6 @@ input {
 
   .page-heading h1 {
     font-size: 22px;
-  }
-
-  .page-badge {
-    font-size: 10px;
-    padding: 0 6px;
   }
 
   .panel-heading {

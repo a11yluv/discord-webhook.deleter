@@ -8,34 +8,34 @@ Paste a webhook URL, confirm, and fwhooks sends a DELETE request straight to Dis
 
 Requires Node.js 22.12 or newer.
 
-\`\`\`sh
+~~~sh
 npm install
 npm run dev
-\`\`\`
+~~~
 
 ## Test and build
 
-\`\`\`sh
+~~~sh
 npm test
 npm run build
-\`\`\`
+~~~
 
 ## Supported URLs
 
 The form accepts webhook URLs on:
 
-- \`discord.com\`
-- \`discordapp.com\`
-- \`canary.discord.com\`
-- \`ptb.discord.com\`
+- `discord.com`
+- `discordapp.com`
+- `canary.discord.com`
+- `ptb.discord.com`
 
-Unversioned, API v9 and API v10 paths are accepted. GitHub and Slack webhook URLs ending in \`/github\` or \`/slack\` are also accepted; those suffixes are removed before deletion.
+Unversioned, API v9 and API v10 paths are accepted. GitHub and Slack webhook URLs ending in `/github` or `/slack` are also accepted; those suffixes are removed before deletion.
 
 Only incoming webhooks can be deleted with a token URL. Channel follower and application webhooks need a different authenticated request.
 
 ## GitHub Pages
 
-The site is deployed from the \`main\` branch by GitHub Actions:
+The site is deployed from the `main` branch by GitHub Actions:
 
 https://a11yluv.github.io/discord-webhook.deleter/
 
