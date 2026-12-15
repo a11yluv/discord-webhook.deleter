@@ -119,6 +119,9 @@ fn parse_webhook_url(raw: &str) -> Result<Url, String> {
     if raw.is_empty() {
         return Err("Paste one Discord webhook URL.".to_string());
     }
+    if raw.chars().any(char::is_whitespace) {
+        return Err("Enter one webhook URL only, without spaces or line breaks.".to_string());
+    }
     if raw.len() > MAX_WEBHOOK_URL_LENGTH {
         return Err("The webhook URL is too long.".to_string());
     }
