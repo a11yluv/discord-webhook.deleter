@@ -9,10 +9,13 @@ Paste one incoming webhook URL, confirm, and fwhooks sends the DELETE request di
 - One webhook URL per operation.
 - Validates the URL before making a request.
 - Accepts the stable `discord.com`, legacy `discordapp.com`, and Discord Canary/PTB hosts.
-- Accepts the unversioned webhook route and versioned API v9/v10 routes.
+- Accepts unversioned and API v9/v10 webhook routes.
+- Recognizes GitHub-compatible `/github` and Slack-compatible `/slack` links, removing those execution-only suffixes before deletion.
 - Rejects unlisted/lookalike hosts such as `webhook.discord.com`; it is not a documented Discord API hostname.
+- Deletes incoming webhooks only (Discord webhook type 1), which expose a generated token.
+- Channel Follower (type 2) and Application (type 3) webhooks do not use this tokenized URL flow and require authenticated management.
 - Requires a second confirmation before permanent deletion.
-- Sends DELETE https://discord.com/api/webhooks/{id}/{token} directly to Discord.
+- Sends DELETE to the token-authenticated /api/webhooks/{id}/{token} endpoint on the approved host the user supplied.
 - Does not store the webhook URL or send it to a fwhooks server.
 - Uses Primer React components and the dark_dimmed Product UI theme.
 - Responsive layout with reduced-motion support.

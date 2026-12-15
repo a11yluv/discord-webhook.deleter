@@ -5,17 +5,12 @@ const ALLOWED_WEBHOOK_HOSTS = new Set([
   "ptb.discord.com"
 ]);
 
-// Discord currently documents API v9 and v10. Versioned paths are optional
-// because URLs copied from the Discord client use /api/webhooks/...
-const WEBHOOK_PATH = /^\/api\/(?:v(9|10)\/)?webhooks\/(\d+)\/([A-Za-z0-9._-]+)\/?$/;
+// Discord documents API v9 and v10. Copied webhook URLs normally use the
+// unversioned route. GitHub/Slack-compatible execution URLs add a suffix,
+// which is not part of the token-authenticated DELETE route.
+const WEBHOOK_PATH =
+  /^\/api\/(?:(v9|v10)\/)?webhooks\/(\d+)\/([A-Za-z0-9._-]+)(?:\/(github|slack))?\/?$/;
 
-/**
- * Validate an incoming Discord webhook URL and return the same approved
- * endpoint without a trailing slash. Do not rewrite the hostname: legacy and
- * test-build URLs should be sent to the host the user actually pasted.
- *
- * The token stays in React memory and is never persisted.
- */
 export function normalizeWebhookUrl(value) {
   if (typeof value !== "string" || value.trim().length === 0) {
     throw new Error("Paste a Discord webhook URL.");
@@ -38,19 +33,30 @@ export function normalizeWebhookUrl(value) {
     throw new Error("Remove any credentials, port, query string, or fragment from the URL.");
   }
 
-  if (!WEBHOOK_PATH.test(parsed.pathname)) {
-    throw new Error("Use the full /api/webhooks/{id}/{token} URL, optionally with /v9 or /v10.");
+  const match = parsed.pathname.match(WEBHOOK_PATH);
+  if (!match) {
+    throw new Error(
+      "Use the full /api/webhooks/{id}/{token} URL, optionally with /v9, /v10, /github, or /slack."
+    );
   }
 
-  // Preserve the approved host and versioned path exactly. Remove only a
-  // trailing slash so the DELETE request targets the correct route.
-  const path = parsed.pathname.replace(/\/+$/, "");
-  return parsed.origin + path;
+  const apiVersion = match[1] ?? "";
+  const webhookId = match[2];
+  const webhookToken = match[3];
+
+  // /github and /slack are execution-only endpoints. Delete Webhook with
+  // Token uses the base /webhooks/{id}/{token} path.
+  return (
+    parsed.origin +
+    "/api/" +
+    apiVersion +
+    "webhooks/" +
+    webhookId +
+    "/" +
+    webhookToken
+  );
 }
 
-/**
- * Turn Discord HTTP responses into safe, readable messages.
- */
 export function getDeleteError(status) {
   if (status === 404) {
     return "Discord could not find this webhook. It may be invalid or already deleted.";

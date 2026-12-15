@@ -27,6 +27,28 @@ test("accepts versioned v9 and v10 API webhook routes", () => {
   }
 });
 
+test("normalizes GitHub-compatible webhook URLs to the token DELETE route", () => {
+  const githubUrl = VALID_URL + "/github";
+  assert.equal(normalizeWebhookUrl(githubUrl), VALID_URL);
+  assert.equal(normalizeWebhookUrl(githubUrl + "/"), VALID_URL);
+});
+
+test("normalizes Slack-compatible webhook URLs to the token DELETE route", () => {
+  const slackUrl = VALID_URL + "/slack";
+  assert.equal(normalizeWebhookUrl(slackUrl), VALID_URL);
+});
+
+test("normalizes versioned GitHub and Slack routes without changing the host", () => {
+  for (const version of ["v9", "v10"]) {
+    for (const suffix of ["github", "slack"]) {
+      const url = VALID_URL
+        .replace("/api/webhooks/", "/api/" + version + "/webhooks/") + "/" + suffix;
+      const expected = VALID_URL.replace("/api/webhooks/", "/api/" + version + "/webhooks/");
+      assert.equal(normalizeWebhookUrl(url), expected);
+    }
+  }
+});
+
 test("removes a trailing slash but preserves the approved host", () => {
   assert.equal(normalizeWebhookUrl(VALID_URL + "/"), VALID_URL);
   const legacyUrl = VALID_URL.replace("discord.com", "discordapp.com");
@@ -72,6 +94,7 @@ test("rejects extra path segments and unsupported API versions", () => {
     () => normalizeWebhookUrl(VALID_URL.replace("/api/webhooks/", "/api/v8/webhooks/")),
     /full/
   );
+  assert.throws(() => normalizeWebhookUrl(VALID_URL + "/unknown"), /full/);
 });
 
 test("rejects empty and non-webhook Discord URLs", () => {

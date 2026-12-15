@@ -127,7 +127,7 @@ function App() {
         <section className="page-heading">
           <div>
             <h1>Webhook deleter</h1>
-            <p>Remove one Discord webhook using its URL.</p>
+            <p>Remove one incoming Discord webhook using its token URL.</p>
           </div>
           <span className="page-badge">Browser only</span>
         </section>
@@ -166,7 +166,7 @@ function App() {
                       aria-describedby="webhook-caption"
                     />
                     <FormControl.Caption id="webhook-caption">
-                      Accepts discord.com, legacy discordapp.com, canary.discord.com, and ptb.discord.com URLs.
+                      Incoming webhooks only. Supports stable, legacy, Canary, and PTB URLs, including GitHub/Slack integration links.
                     </FormControl.Caption>
                     {inputError ? (
                       <FormControl.Validation variant="error">
@@ -234,12 +234,12 @@ function App() {
                   <dd><code className="method-code">DELETE</code></dd>
                 </div>
                 <div>
-                  <dt>Host</dt>
-                  <dd><code>discord.com</code></dd>
+                  <dt>URL hosts</dt>
+                  <dd>4 approved hosts</dd>
                 </div>
                 <div>
-                  <dt>Authentication</dt>
-                  <dd>Webhook token</dd>
+                  <dt>Webhook type</dt>
+                  <dd>Incoming (type 1)</dd>
                 </div>
                 <div>
                   <dt>Server storage</dt>
@@ -250,7 +250,7 @@ function App() {
 
             <section className="sidebar-panel sidebar-panel--note">
               <h2>Before you delete</h2>
-              <p>Treat a webhook URL like a password. Anyone who has it can use the webhook until it is deleted.</p>
+              <p>Incoming (type 1) webhooks use a token URL. Channel Follower (type 2) and Application (type 3) webhooks need authenticated management and cannot be deleted with this form.</p>
               <a href="https://discord.com/developers/docs/resources/webhook#delete-webhook-with-token" target="_blank" rel="noreferrer">
                 Discord API reference <span aria-hidden="true">↗</span>
               </a>
