@@ -7,7 +7,7 @@ import {
   ThemeProvider,
   TextInput
 } from "@primer/react";
-import "@primer/primitives/dist/css/functional/themes/dark_dimmed.css";
+import "@primer/primitives/dist/css/functional/themes/dark-dimmed.css";
 import "./app.css";
 import { getDeleteError, normalizeWebhookUrl } from "./webhook.js";
 
@@ -158,6 +158,7 @@ function App() {
                       autoCapitalize="none"
                       spellCheck={false}
                       monospace
+                      className="webhook-input"
                       block
                       size="large"
                       validationStatus={inputError ? "error" : undefined}
