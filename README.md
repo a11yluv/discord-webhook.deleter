@@ -42,10 +42,11 @@ The interface connects to that API using the service URL and `FWHOOKS_ACCESS_KEY
 
 1. Open this repository's Settings.
 2. Open Pages.
-3. Set the source to **GitHub Actions**.
-4. Save the setting.
+3. Set **Source** to **Deploy from a branch**.
+4. Select `main` and the `/(root)` folder.
+5. Save the setting.
 
-The workflow in `.github/workflows/pages.yml` deploys the static site on pushes to `main`.
+GitHub's built-in Pages deployment publishes the root of `main` when new commits are pushed. The Rust API is not part of that deployment.
 
 Expected URL:
 
