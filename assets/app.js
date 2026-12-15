@@ -189,7 +189,7 @@
     saveConnection();
     els.settingsDialog.close();
     const configured = Boolean(state.apiUrl && state.apiKey);
-    setServiceState(configured ? "online" : "offline", configured ? "Service configured" : "Service not connected", configured ? "Ready to test and inspect links." : "Add your service address in settings.");
+    setServiceState("offline", configured ? "Service configured" : "Service not connected", configured ? "Test the connection before inspecting links." : "Add your service address in settings.");
     showToast(configured ? "Connection settings saved in this browser." : "Connection settings cleared.");
   });
   els.settingsForm.addEventListener("submit", (event) => event.preventDefault());
