@@ -124,10 +124,18 @@
         body: JSON.stringify({ webhook_urls: [] }), cache: "no-store", credentials: "omit"
       });
       if (protectedResponse.status === 401 || protectedResponse.status === 503) throw new Error("The service key was rejected or is not configured.");
-      if (protectedResponse.status === 400) { els.settingsStatus.textContent = "Connected. The service and access key are working."; return; }
+      if (protectedResponse.status === 400) {
+        els.settingsStatus.textContent = "Connected. The service and access key are working.";
+        setServiceState("online", "Service connected", "The API accepted your access key.");
+        return;
+      }
       if (!protectedResponse.ok) throw new Error("The protected service check failed (HTTP " + protectedResponse.status + ").");
       els.settingsStatus.textContent = "Connected. The service and access key are working.";
-    } catch (error) { els.settingsStatus.textContent = error.message || "Could not reach the service."; }
+      setServiceState("online", "Service connected", "The API accepted your access key.");
+    } catch (error) {
+      els.settingsStatus.textContent = error.message || "Could not reach the service.";
+      setServiceState("error", "Connection failed", error.message || "Check the service URL and key.");
+    }
   }
   async function inspectLinks() {
     const links = getInputLinks();
