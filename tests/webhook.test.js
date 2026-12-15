@@ -79,7 +79,7 @@ test("rejects empty input", () => {
 });
 
 test("returns useful messages for Discord errors", () => {
-  assert.match(getDeleteError(404), /already been deleted/);
+  assert.match(getDeleteError(404), /already have been deleted/);
   assert.match(getDeleteError(401), /rejected/);
   assert.match(getDeleteError(429), /rate-limiting/);
   assert.match(getDeleteError(500), /HTTP 500/);
